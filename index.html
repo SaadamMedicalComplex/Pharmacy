@@ -447,15 +447,51 @@ const HR='<hr style="border:0;border-top:1px dashed #000">';
 const FL=(a,c,st)=>`<div style="display:flex;justify-content:space-between;${st||''}"><span>${a}</span><span>${c}</span></div>`;
 const wd=()=>S().paper===58?'54mm':'74mm';
 const head=()=>`<div style="text-align:center"><b style="font-size:15px">${esc(S().shop)}</b><br>${esc(S().addr)}<br>${S().phone?'Ph: '+esc(S().phone)+'<br>':''}${S().ntn?'NTN: '+esc(S().ntn)+'<br>':''}</div>`;
+/* ---------- receipt designs (thermal) ---------- */
+const rcW=()=>S().paper===58?'54mm':'74mm';
+const rcFs=()=>S().paper===58?11:12.5;
+const rcWrap=x=>`<div style="width:${rcW()};font:${rcFs()}px/1.4 Arial,Helvetica,sans-serif;color:#000">${x}<div style="height:12mm"></div></div>`;
+const rcRow=(a,b,st)=>`<table style="width:100%;border-collapse:collapse;font:inherit;${st||''}"><tr><td style="padding:1px 0;vertical-align:top">${a}</td><td style="padding:1px 0;text-align:right;vertical-align:top;white-space:nowrap">${b}</td></tr></table>`;
+const rcLine='<div style="border-top:1px dashed #000;margin:5px 0"></div>';
+const rcSolid='<div style="border-top:2px solid #000;margin:5px 0"></div>';
+const rcHead=title=>`<div style="text-align:center"><div style="font-size:${S().paper===58?17:21}px;font-weight:800;line-height:1.15">${esc(S().shop)}</div>${S().addr?`<div>${esc(S().addr)}</div>`:''}${S().phone?`<div>Tel: ${esc(S().phone)}</div>`:''}${S().ntn?`<div>NTN: ${esc(S().ntn)}</div>`:''}</div>
+<div style="margin:7px 0 6px;border-top:2px solid #000;border-bottom:2px solid #000;text-align:center;font-weight:800;font-size:${S().paper===58?13:15}px;letter-spacing:1.5px;padding:3px 0">${title}</div>`;
+const rcDate=b=>b.d.split('-').reverse().join('/');
+const rcInfo=b=>`<table style="width:100%;border-collapse:collapse;font:inherit">
+<tr><td style="padding:1px 0">MR No: <b style="font-size:16px">${b.mr}</b></td><td style="text-align:right">${b.appt?'Appt No: <b style="font-size:16px">'+esc(b.appt)+'</b>':''}</td></tr>
+<tr><td colspan="2" style="padding:2px 0">Patient: <b style="font-size:14px">${esc(b.name)}</b></td></tr>
+${b.doc?`<tr><td colspan="2" style="padding:1px 0">Doctor: <b>${esc(b.doc)}</b></td></tr>`:''}
+<tr><td style="padding:1px 0">Date: ${rcDate(b)}</td><td style="text-align:right">Time: ${b.t}</td></tr>
+<tr><td colspan="2" style="padding:1px 0">Bill No: ${b.no}</td></tr></table>`;
+const rcFoot=()=>`${rcLine}<div style="text-align:center;font-weight:700">${esc(S().footer)}</div><div style="text-align:center;font-size:10px;margin-top:3px">Printed ${new Date().toLocaleString('en-GB')}</div>`;
+function rcItems(b){
+ const lab=b.type==='lab'||b.type==='opd';
+ return `<table style="width:100%;border-collapse:collapse;font:inherit"><tr style="border-bottom:1px solid #000"><td style="padding:2px 0;font-weight:700">ITEM</td><td style="text-align:right;font-weight:700">AMOUNT</td></tr></table>`+
+ b.lines.map((l,i)=>lab
+  ?rcRow('<b>'+(i+1)+'. '+esc(l.name)+'</b>',fmt(l.qty*l.price),'margin-top:3px')
+  :`<div style="margin-top:4px;font-weight:700">${i+1}. ${esc(l.name)}</div>`+rcRow('&nbsp;&nbsp;&nbsp;&nbsp;'+fmt(l.qty)+' '+UL[l.uom||'unit']+' x '+fmt(l.price),fmt(l.qty*l.price))).join('')}
 function receipt(b){
- return `<div style="width:${wd()};font:12px/1.35 'Courier New',monospace;color:#000">${head()}${HR}${b.type==='lab'?'<div style="text-align:center"><b>LAB RECEIPT</b></div>':''}
- ${FL('<b style="font-size:14px">MR# '+b.mr+'</b>',b.d.split('-').reverse().join('/')+' '+b.t)}
- <div>Patient: <b>${esc(b.name)}</b></div>${b.appt?`<div>Appointment No: <b>${esc(b.appt)}</b></div>`:''}${HR}
- <table style="width:100%;border-collapse:collapse;font:inherit"><tr><td>Item</td><td style="text-align:right">Qty</td><td style="text-align:right">Rate</td><td style="text-align:right">Amt</td></tr>
- ${b.lines.map(l=>`<tr><td colspan=4 style="padding-top:3px">${esc(l.name)}</td></tr><tr><td></td><td style="text-align:right">${fmt(l.qty)} ${UL[l.uom||'unit']}</td><td style="text-align:right">${fmt(l.price)}</td><td style="text-align:right">${fmt(l.qty*l.price)}</td></tr>`).join('')}</table>${HR}
- ${FL('Sub Total',fmt(b.sub))}${b.disc>0?FL('Discount'+(b.pct?' ('+b.pct+'%)':''),'-'+fmt(b.disc)):''}
- ${FL('TOTAL','Rs '+fmt(b.total),'font-size:16px;font-weight:bold')}
- ${b.recv!=null?FL('Received',fmt(b.recv))+FL('Change',fmt(b.recv-b.total)):''}${HR}<div style="text-align:center">${esc(S().footer)}</div><div style="height:12mm"></div></div>`}
+ const units=b.lines.reduce((a,l)=>a+n2(l.qty),0);
+ return rcWrap(`${rcHead(b.type==='lab'?'LAB RECEIPT':'PHARMACY BILL')}${rcInfo(b)}${rcLine}${rcItems(b)}${rcSolid}
+ ${b.type==='lab'?'':rcRow('Items: '+b.lines.length,'')}
+ ${rcRow('Sub Total',fmt(b.sub))}${b.disc>0?rcRow('Discount'+(b.pct?' ('+b.pct+'%)':''),'- '+fmt(b.disc)):''}
+ <div style="border:2px solid #000;margin:6px 0;padding:3px 6px">${rcRow('<b>TOTAL</b>','<b style="font-size:'+(S().paper===58?16:19)+'px">Rs '+fmt(b.total)+'</b>')}</div>
+ ${b.recv!=null?rcRow('Cash Received',fmt(b.recv))+(b.recv>=b.total?rcRow('<b>Change Returned</b>','<b>'+fmt(b.recv-b.total)+'</b>'):rcRow('<b>Balance Due</b>','<b>'+fmt(b.total-b.recv)+'</b>')):''}${rcFoot()}`)}
+function printOPD(b){
+ printHTML(rcWrap(`${rcHead('OPD SLIP')}
+ <div style="text-align:center;font-size:${S().paper===58?14:16}px;font-weight:800">${esc(b.doc)}</div>
+ <div style="text-align:center;margin:6px auto;border:3px solid #000;border-radius:6px;padding:4px 0;width:75%"><div style="font-size:11px;letter-spacing:1px">APPOINTMENT No</div><div style="font-size:${S().paper===58?34:42}px;font-weight:800;line-height:1.1">${esc(b.appt)}</div></div>
+ ${rcInfo(Object.assign({},b,{appt:'',doc:''}))}${rcLine}
+ ${b.refund>0?rcRow('Consultation Fee',fmt(b.fee))+rcRow('Refund','- '+fmt(b.refund)):''}
+ <div style="border:2px solid #000;margin:6px 0;padding:3px 6px">${rcRow('<b>FEE PAID</b>','<b style="font-size:'+(S().paper===58?16:19)+'px">Rs '+fmt(b.total)+'</b>')}</div>
+ <div style="text-align:center">Please wait for your turn.</div>${rcFoot()}`))}
+function printRet(R){
+ printHTML(rcWrap(`${rcHead('RETURN RECEIPT')}
+ <table style="width:100%;border-collapse:collapse;font:inherit"><tr><td>Return No: <b>${R.no}</b></td><td style="text-align:right">${R.d.split('-').reverse().join('/')} ${R.t}</td></tr>
+ <tr><td colspan="2">Original MR No: <b style="font-size:15px">${R.mr}</b></td></tr><tr><td colspan="2">Patient: <b style="font-size:14px">${esc(R.name)}</b></td></tr></table>${rcLine}
+ ${R.lines.map((l,i)=>`<div style="margin-top:4px;font-weight:700">${i+1}. ${esc(l.name)}</div>`+rcRow('&nbsp;&nbsp;&nbsp;&nbsp;'+fmt(l.qty)+' '+UL[l.uom||'unit']+' x '+fmt(l.price),fmt(l.amt))).join('')}${rcSolid}
+ <div style="border:2px solid #000;margin:6px 0;padding:3px 6px">${rcRow('<b>REFUND</b>','<b style="font-size:'+(S().paper===58?16:19)+'px">Rs '+fmt(R.total)+'</b>')}</div>${rcFoot()}`))}
+
 function printBill(b){b.type==='opd'?printOPD(b):printHTML(receipt(b))}
 function printHTML(body){
  const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);
@@ -505,11 +541,6 @@ function doReturn(no){
   lines:out.map(o=>({iid:o.l.iid,name:o.l.name,cat:o.l.cat,uom:o.u,mult:o.m,qty:o.q,base:o.base,price:r2(o.per*o.m),amt:o.amt,gross:r2(o.base*o.l.price/(o.l.mult||1)),costAmt:r2(o.base*o.l.cost/(o.l.mult||1))}))};
  out.forEach(o=>{b.ret[o.k]=r4((b.ret[o.k]||0)+o.base);if(restock){const it=DB.items.find(i=>i.id===o.l.iid);if(it&&!it.svc)it.qty=r4(it.qty+o.base)}});
  DB.returns.push(R);save();printRet(R);toast('Return saved'+(restock?', stock added back':''));rRet();$('#rtQ').value='';drawRetList()}
-function printRet(R){printHTML(`<div style="width:${wd()};font:12px/1.35 'Courier New',monospace;color:#000">${head()}${HR}<div style="text-align:center"><b>RETURN RECEIPT</b></div>
- ${FL('Return# '+R.no,R.d.split('-').reverse().join('/')+' '+R.t)}<div>Original MR# <b>${R.mr}</b></div><div>Patient: <b>${esc(R.name)}</b></div>${HR}
- ${R.lines.map(l=>`<div>${esc(l.name)}</div>`+FL(fmt(l.qty)+' '+UL[l.uom||'unit']+' x '+fmt(l.price),fmt(l.amt))).join('')}${HR}
- ${FL('REFUND','Rs '+fmt(R.total),'font-size:16px;font-weight:bold')}${HR}<div style="text-align:center">${esc(S().footer)}</div><div style="height:12mm"></div></div>`)}
-
 /* ---------- inventory ---------- */
 function rInv(){
  const v=$('#v-inv');if(!v.dataset.init){v.dataset.init=1;v.innerHTML=`<div class="row"><input id="iQ" placeholder="Search name / code / barcode" oninput="drawInv()" style="min-width:260px"><select id="iC" onchange="drawInv()"></select><select id="iF" onchange="drawInv()"><option value="">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option><option value="exp">Expiring / Expired</option></select><button class="tb go" onclick="editItem(0)">+ Add Item</button><button class="tb" onclick="exportCSV()">Export CSV</button><button class="tb" onclick="$('#csvIn').click()">Import CSV</button><input type="file" id="csvIn" accept=".csv" style="display:none" onchange="importCSV(this)"></div><div id="iSum" style="color:var(--mut);margin-bottom:8px"></div><div class="tw"><table><thead><tr><th>Code</th><th>Name</th><th>Category</th><th>Company</th><th>Pack</th><th>Batch</th><th>Expiry</th><th>NTN</th><th class="r">Cost/pc</th><th class="r">Price/pc</th><th class="r">Stock</th><th></th></tr></thead><tbody id="iB"></tbody></table></div>`}
@@ -686,12 +717,6 @@ function saveOPD(print){
   lines:[{iid:0,name:'Consultation - '+d.name,cat:'Consultation',uom:'unit',mult:1,qty:1,base:1,price:fee-ref,cost:0}],sub:fee-ref,flat:0,pct:0,disc:0,total:fee-ref,recv:null};
  advMR();DB.bills.push(b);S().lastDoc=d.name;save();
  if(print)printOPD(b);toast('Saved: MR# '+b.mr+', Appointment '+appt);newOpd()}
-function printOPD(b){printHTML(`<div style="width:${wd()};font:12px/1.35 'Courier New',monospace;color:#000">${head()}${HR}<div style="text-align:center"><b>OPD SLIP</b></div>
- ${FL('<b style="font-size:14px">MR# '+b.mr+'</b>',b.d.split('-').reverse().join('/')+' '+b.t)}
- <div style="text-align:center;margin:6px 0"><div>Appointment No</div><b style="font-size:34px;line-height:1">${esc(b.appt)}</b></div>
- <div>Doctor: <b>${esc(b.doc)}</b></div><div>Patient: <b>${esc(b.name)}</b></div>${HR}
- ${b.refund>0?FL('Fee',fmt(b.fee))+FL('Refund','-'+fmt(b.refund)):''}${FL('Consultation Fee','Rs '+fmt(b.total),'font-size:15px;font-weight:bold')}${HR}<div style="text-align:center">${esc(S().footer)}</div><div style="height:12mm"></div></div>`)}
-
 /* ---------- Lab billing (F8) ---------- */
 let LSEL=new Set(),LI=0,LVIS=[];
 function rLab(){
